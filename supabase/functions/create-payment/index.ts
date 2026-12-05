@@ -12,8 +12,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SHOP_ID = Deno.env.get("YOOKASSA_SHOP_ID") ?? "";
 const SECRET_KEY = Deno.env.get("YOOKASSA_SECRET_KEY") ?? "";
-// Базовый адрес сайта для возврата после оплаты, без завершающего "/",
-// например https://nikolaylobanovrus.github.io/ClaudeCode
+// Базовый адрес сайта для возврата после оплаты, без завершающего "/".
+// Для production BrowserRouter используем чистый путь, а не hash-маршрут.
 const SITE_URL = Deno.env.get("SITE_URL") ?? "";
 
 const supabase = createClient(
@@ -62,8 +62,9 @@ Deno.serve(async (req) => {
 
   // 2. Платёж в ЮKassa. Idempotence-Key = id заказа: повторный вызов
   // с тем же заказом не создаст второй платёж.
-  // return_url: ?order= ДО решётки — параметр читается при любом роутере.
-  const returnUrl = `${SITE_URL}/?order=${order.id}#/deklaraciya/anketa`;
+  // BrowserRouter в production: возвращаем пользователя непосредственно в мастер.
+  // Wizard.jsx читает order из query string и восстанавливает черновик на шаге оплаты.
+  const returnUrl = `${SITE_URL}/deklaraciya/anketa?order=${order.id}`;
   const description = "Самостоятельное заполнение декларации 3-НДФЛ";
   const payload: Record<string, unknown> = {
     amount: { value: `${price}.00`, currency: "RUB" },
