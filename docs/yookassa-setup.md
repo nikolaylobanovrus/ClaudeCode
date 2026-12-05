@@ -40,14 +40,18 @@ supabase functions deploy yookassa-webhook --no-verify-jwt
 
 `--no-verify-jwt` обязателен для вебхука: ЮKassa не умеет передавать наш JWT.
 Это безопасно — вебхук не доверяет телу запроса и перепроверяет каждый платёж
-прямым запросом к API ЮKassa.
+или возврат прямым запросом к API ЮKassa.
 
 ## Шаг 2. Указать вебхук в ЮKassa
 
 Личный кабинет ЮKassa → Интеграция → HTTP-уведомления:
 
 - URL: `https://<ref>.supabase.co/functions/v1/yookassa-webhook`
-- События: `payment.succeeded`, `payment.canceled`.
+- События: `payment.succeeded`, `payment.canceled`, `refund.succeeded`.
+
+Вебхук перепроверяет объекты по API ЮKassa. Полный возврат меняет статус заказа на
+`refunded`. Частичные возвраты этой версией не агрегируются и не меняют статус
+заказа; для их полноценного учёта потребуется отдельный реестр возвратов.
 
 ## Шаг 3. Включить провайдера на сайте
 
