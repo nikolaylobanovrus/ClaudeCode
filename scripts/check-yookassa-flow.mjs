@@ -17,8 +17,8 @@
 //   - RPC get_order_status → два раза waiting, потом paid: так и выглядит
 //     ожидание вебхука.
 // Код сайта не подменяется ничем: провайдер в сборке — боевой (yookassa).
-import { chromium } from "playwright";
 import { createServer } from "node:http";
+import { launchChromium } from "./_serve-dist.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
 
@@ -63,7 +63,7 @@ const server = createServer(async (req, res) => {
 
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const browser = await launchChromium();
 
 let failures = 0;
 const fail = (m) => { failures++; console.log("   ✗ " + m); };
