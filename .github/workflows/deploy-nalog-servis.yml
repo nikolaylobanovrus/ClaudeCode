@@ -1,0 +1,53 @@
+name: Publish nalog-servis.ru to VPS
+
+on:
+  push:
+    branches:
+      - "hotfix/ndfl-2022-2023-property-location"
+      - "claude/tax-deduction-declaration-site-dfit30"
+    paths:
+      - "src/lib/ndfl/xml3ndfl.js"
+      - "scripts/validate-3ndfl-xml.mjs"
+      - "scripts/gen-test-xml.mjs"
+      - "scripts/publish-dist.sh"
+      - ".github/workflows/deploy-nalog-servis.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nalog-servis-vps-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install XML schema validator
+        run: sudo apt-get update && sudo apt-get install -y libxml2-utils
+
+      # На hotfix-ветке только проверяем результат. Боевой dist не меняем.
+      - name: Validate XML and build hotfix
+        if: github.ref == 'refs/heads/hotfix/ndfl-2022-2023-property-location'
+        run: |
+          npm run validate:xml
+          npm run build
+
+      # Публикация запускается только после попадания исправлений в исходную
+      # ветку боевого сайта. Скрипт выполняет все проверки, собирает production
+      # dist с VITE_PAY_PROVIDER=yookassa и обновляет deploy/nalog-servis-dist.
+      - name: Publish production build
+        if: github.ref == 'refs/heads/claude/tax-deduction-declaration-site-dfit30'
+        run: ./scripts/publish-dist.sh

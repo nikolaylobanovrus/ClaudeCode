@@ -69,6 +69,16 @@ for (const year of YEARS) {
     writeFileSync(`${out}/prop-${tag}-${year}.xml`,
                   buildDeclarationXml(buildDeclarationModel(d)).bytes);
   }
+  // Для форм 2022–2023 отсутствие кадастрового номера меняет структуру
+  // сведений об объекте: вместо НомерОб требуется СведМНОб (адрес).
+  if (year <= 2023) {
+    const d = base(year);
+    d.property = { ...d.property, cadastral: "" };
+    writeFileSync(
+      `${out}/prop-no-cadastral-${year}.xml`,
+      buildDeclarationXml(buildDeclarationModel(d)).bytes
+    );
+  }
   if (SALE_YEARS.includes(year)) {
     for (const [tag, sale] of [
       ["auto", { kind: "auto", price: "600000", saleDate: `${year}-06-10`, deductionKind: "standard", buyerName: "Петров Пётр", buyerInn: "" }],
