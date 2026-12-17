@@ -23,8 +23,12 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout source with full history
         uses: actions/checkout@v4
+        with:
+          # prerender computes sitemap lastmod from the last commit per page;
+          # a shallow clone makes all pages fall back to today's build date.
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
