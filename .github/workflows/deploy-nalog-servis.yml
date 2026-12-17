@@ -38,6 +38,11 @@ jobs:
       - name: Install XML schema validator
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
 
+      - name: Install Chromium for prerender and browser checks
+        run: |
+          npx playwright install --with-deps chromium
+          node --input-type=module -e 'import { chromium } from "playwright"; console.log("CHROMIUM_PATH=" + chromium.executablePath())' >> "$GITHUB_ENV"
+
       # На hotfix-ветке только проверяем результат. Боевой dist не меняем.
       - name: Validate XML and build hotfix
         if: github.ref == 'refs/heads/hotfix/ndfl-2022-2023-property-location'
