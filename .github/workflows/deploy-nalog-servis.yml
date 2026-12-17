@@ -60,4 +60,6 @@ jobs:
       # dist с VITE_PAY_PROVIDER=yookassa и обновляет deploy/nalog-servis-dist.
       - name: Publish production build
         if: github.ref == 'refs/heads/claude/tax-deduction-declaration-site-dfit30'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/publish-dist.sh
