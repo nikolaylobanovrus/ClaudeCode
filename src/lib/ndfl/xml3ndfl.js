@@ -100,6 +100,21 @@ export function buildDeclarationXml(model) {
   const isOld = year <= 2023; // 2022–2023: идентификация через СведФЛ1, Прил7 без ДатаРегОб
   const is2025 = year >= 2025; // 2025: ГрупДоход вместо ВидДоход, урезанные наборы полей, счёт без ВидСч
 
+  // В форматах 2022–2023 код номера объекта принимает только 1 или 2.
+  // При коде 1 передаём кадастровый номер (НомерОб); при коде 2 — адрес
+  // объекта (СведМНОб), а НомерОб должен отсутствовать. Не подставляем "0":
+  // это не допустимый номер и нарушает контрольные соотношения ФНС.
+  const hasPropertyCadastral = Boolean(String(pr?.cadastral ?? "").trim());
+  const propertyAddress = String(pr?.address ?? "").trim();
+  if (isOld && pr && !hasPropertyCadastral && !propertyAddress) {
+    throw new Error(
+      `Для декларации за ${year} год укажите адрес объекта недвижимости или кадастровый номер.`
+    );
+  }
+  if (isOld && pr && !hasPropertyCadastral && propertyAddress.length > 512) {
+    throw new Error("Адрес объекта недвижимости не должен превышать 512 символов.");
+  }
+
   // Блок идентификации налогоплательщика внутри НПФЛ3 (после ФИОФЛ).
   const identity = isOld
     ? el(
@@ -502,9 +517,12 @@ export function buildDeclarationXml(model) {
                     СумФактУплПроц: pr.interestPaid > 0 ? kop2(pr.interestPaid) : undefined,
                   },
                   el("СведОбъект", {
-                    // До 2024 объект задаётся кодом номера + номером.
-                    КодНомерОб: isOld ? (pr.cadastral ? "1" : "4") : undefined,
-                    НомерОб: pr.cadastral || "0",
+                    // До 2024: 1 — указан кадастровый номер; 2 — вместо него
+                    // передаётся местонахождение объекта. Набор значений и
+                    // обязательность атрибутов заданы в XSD ФНС.
+                    КодНомерОб: isOld ? (hasPropertyCadastral ? "1" : "2") : undefined,
+                    НомерОб: isOld && hasPropertyCadastral ? pr.cadastral : undefined,
+                    СведМНОб: isOld && !hasPropertyCadastral ? propertyAddress : undefined,
                     // Способ приобретения — только для жилых домов (строка 030
                     // формы); атрибут опционален в схемах всех лет.
                     СпособПриобр: pr.codes.build || undefined,
