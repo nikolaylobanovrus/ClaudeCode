@@ -521,7 +521,9 @@ export function buildDeclarationXml(model) {
                     // передаётся местонахождение объекта. Набор значений и
                     // обязательность атрибутов заданы в XSD ФНС.
                     КодНомерОб: isOld ? (hasPropertyCadastral ? "1" : "2") : undefined,
-                    НомерОб: isOld && hasPropertyCadastral ? pr.cadastral : undefined,
+                    НомерОб: isOld
+                      ? (hasPropertyCadastral ? pr.cadastral : undefined)
+                      : (pr.cadastral || "0"),
                     СведМНОб: isOld && !hasPropertyCadastral ? propertyAddress : undefined,
                     // Способ приобретения — только для жилых домов (строка 030
                     // формы); атрибут опционален в схемах всех лет.
