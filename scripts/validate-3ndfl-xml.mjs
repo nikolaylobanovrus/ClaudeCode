@@ -96,6 +96,22 @@ if (!checkXmllint()) {
 const scenarios = [
   { tag: "квартира", patch: {} },
   {
+    tag: "квартира, с кадастровым номером (2022–2023)",
+    patch: {},
+    minYear: 2022,
+    maxYear: 2023,
+    must: ['КодНомерОб="1"', 'НомерОб="74:36:0000000:1234"'],
+    mustNot: ['КодНомерОб="2"', "СведМНОб="],
+  },
+  {
+    tag: "квартира, без кадастрового номера (2022–2023)",
+    patch: { cadastral: "" },
+    minYear: 2022,
+    maxYear: 2023,
+    must: ['КодНомерОб="2"', 'СведМНОб="г. Челябинск, ул. Ленина, д. 1, кв. 2"'],
+    mustNot: ["НомерОб=", 'КодНомерОб="4"'],
+  },
+  {
     tag: "дом, супруг-пенсионер",
     patch: { objectKind: "houseLand", owner: "spouse", pensioner: true, buildMethod: "new" },
   },
@@ -285,6 +301,25 @@ function checkContains(bytes, year, label) {
 let anySchema = false;
 let failed = 0;
 
+// Без кадастрового номера адрес обязателен для старых форматов.
+// Проверяем, что генератор не создаёт заведомо неполный XML.
+{
+  const draft = sampleDraft(2023);
+  draft.property = { ...draft.property, cadastral: "", address: "" };
+  try {
+    buildDeclarationXml(buildDeclarationModel(draft));
+    failed++;
+    console.log("✗ 2023 (нет кадастрового номера и адреса): генератор должен остановиться");
+  } catch (e) {
+    if (!String(e.message).includes("укажите адрес объекта недвижимости или кадастровый номер")) {
+      failed++;
+      console.log(`✗ 2023 (нет кадастрового номера и адреса): неожиданная ошибка: ${e.message}`);
+    } else {
+      console.log("✓ 2023 (нет кадастрового номера и адреса): генератор корректно запросил адрес");
+    }
+  }
+}
+
 for (const year of [...YEARS].sort((a, b) => a - b)) {
   const schema = join(schemaDir, `3ndfl-${year}.xsd`);
   if (!existsSync(schema)) {
@@ -294,6 +329,7 @@ for (const year of [...YEARS].sort((a, b) => a - b)) {
   anySchema = true;
   for (const sc of scenarios) {
     if (sc.minYear && year < sc.minYear) continue;
+    if (sc.maxYear && year > sc.maxYear) continue;
     const draft = sampleDraft(year);
     Object.assign(draft.property, sc.patch);
     if (sc.correction) draft.correction = sc.correction;
@@ -319,9 +355,12 @@ for (const year of [...YEARS].sort((a, b) => a - b)) {
         ...(sc.must || []),
         ...Object.entries(sc.mustFrom || {}).flatMap(([y, ns]) => (year >= Number(y) ? ns : [])),
       ];
-      const unwanted = Object.entries(sc.mustNotBefore || {}).flatMap(([y, ns]) =>
-        year < Number(y) ? ns : []
-      );
+      const unwanted = [
+        ...(sc.mustNot || []),
+        ...Object.entries(sc.mustNotBefore || {}).flatMap(([y, ns]) =>
+          year < Number(y) ? ns : []
+        ),
+      ];
       for (const name of want)
         if (!text.includes(cp1251(name))) {
           failed++;
