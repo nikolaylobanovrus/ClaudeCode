@@ -102,7 +102,6 @@ test -s "$ROOT/dist/sitemap.xml" || { echo "ОШИБКА: пустой sitemap.x
 test -s "$ROOT/dist/404.html"   || { echo "ОШИБКА: нет dist/404.html" >&2; exit 1; }
 
 SRC_HEAD=$(git -C "$ROOT" rev-parse --short HEAD)
-REMOTE=$(git -C "$ROOT" remote get-url origin)
 cp -r "$ROOT/dist/." "$WORK/"
 
 # Серверная часть артефакта: правки nginx. В веб-корень не попадёт — скрипт
@@ -120,14 +119,9 @@ git config user.name "deploy"
 git add -A
 git commit -q -m "сборка сайта из $SRC_HEAD"
 
-# Новый временный git-репозиторий не наследует extraheader из checkout.
-# Для GitHub Actions используем краткоживущий GITHUB_TOKEN, переданный
-# workflow с contents: write. Вне Actions скрипт сохраняет обычный git push.
-if [ -n "${GITHUB_TOKEN:-}" ]; then
-    AUTH_HEADER=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\\n')
-    git -c "http.extraheader=AUTHORIZATION: basic $AUTH_HEADER" push -q -f "$REMOTE" "HEAD:$BRANCH"
-    unset AUTH_HEADER
-else
-    git push -q -f "$REMOTE" "HEAD:$BRANCH"
-fi
+# Публикуем из checkout, где actions/checkout уже настроил доступ к origin.
+# Временный репозиторий даёт только отдельный корневой коммит со сборкой.
+ARTIFACT=$(git rev-parse HEAD)
+git -C "$ROOT" fetch -q --no-tags "$WORK" HEAD
+git -C "$ROOT" push -q -f origin "$ARTIFACT:refs/heads/$BRANCH"
 echo "==> опубликовано в $BRANCH (сборка из $SRC_HEAD)"
