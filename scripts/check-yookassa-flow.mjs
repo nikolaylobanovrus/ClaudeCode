@@ -127,12 +127,14 @@ const RETURN_URL = `${BASE}/?order=stand-order-1#/deklaraciya/anketa`;
 
 // Заглушка «страницы ЮKassa»: отдельный документ, как у настоящей — то есть
 // вкладка уходит с сайта, память JS теряется, черновик остаётся в хранилище.
-await page.route(BASE + "/yookassa-stand", (route) =>
-  route.fulfill({ status: 200, contentType: MIME[".html"], body:
+await page.route(BASE + "/yookassa-stand", async (route) => {
+  // Пока касса загружается, клиент ещё видит кнопку на нашем сайте.
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  return route.fulfill({ status: 200, contentType: MIME[".html"], body:
     `<!doctype html><meta charset=utf-8><title>Касса (заглушка)</title>
      <h1>Оплата 199 ₽</h1>
-     <button id=pay onclick="location.href='${RETURN_URL}'">Оплатить</button>` })
-);
+     <button id=pay onclick="location.href='${RETURN_URL}'">Оплатить</button>` });
+});
 
 const fillOn = async (pg, label, v) => {
   const f = pg.locator(".form__field", { hasText: label }).first();
@@ -185,7 +187,24 @@ ok("дошли до шага оплаты (провайдер в сборке �
 // Оплата: уход на «ЮKassa» и возврат, как у настоящего плательщика.
 const payBtn = page.locator("button.btn--primary", { hasText: /Оплатить|Я оплатил/ }).first();
 if (!(await payBtn.count())) { fail("на экране оплаты нет кнопки оплаты"); process.exit(1); }
+// Заглушка на том же origin читает результат проверки предыдущей страницы.
+await payBtn.evaluate((button) => {
+  const card = button.closest(".wiz__pay");
+  const observer = new MutationObserver(() => {
+    if (card.querySelector('[role="status"]')?.textContent.includes("Загружаем страницу оплаты"))
+      sessionStorage.setItem("checkoutProgress", "locked");
+    if (card.querySelector("button.btn--primary") || card.innerText.includes("Продолжить оплату"))
+      sessionStorage.setItem("checkoutRepeat", "visible");
+  });
+  button.addEventListener("click", () => {
+    observer.observe(card, { childList: true, characterData: true, subtree: true });
+  }, { once: true });
+});
 await Promise.all([page.waitForURL(/yookassa-stand/, { timeout: 20000 }), payBtn.click()]);
+const locked = await page.evaluate(() =>
+  sessionStorage.getItem("checkoutProgress") === "locked" && !sessionStorage.getItem("checkoutRepeat")
+);
+if (!locked) fail("Во время перехода в ЮKassa вместо кнопки должен быть индикатор загрузки");
 ok("кнопка увела на страницу кассы" + (created === 1 ? "" : ` (заказов создано: ${created})`));
 if (created !== 1) fail(`create-payment вызван ${created} раз(а), ожидался один`);
 

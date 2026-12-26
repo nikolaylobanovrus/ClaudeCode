@@ -226,7 +226,25 @@ export default function StepPayment({ onPaid, calc }) {
     }
   };
 
+  // Переход по ссылке не мгновенный. Пока браузер загружает кассу,
+  // не показываем повторную оплату и не принимаем второй клик.
+  const [redirecting, setRedirecting] = useState(false);
+  useEffect(() => {
+    if (!redirecting) return;
+    const reset = () => setRedirecting(false);
+    const onShow = (event) => {
+      if (event.persisted) reset(); // «Назад» из кассы через bfcache
+    };
+    window.addEventListener("pageshow", onShow);
+    const fallback = window.setTimeout(reset, 15000);
+    return () => {
+      window.clearTimeout(fallback);
+      window.removeEventListener("pageshow", onShow);
+    };
+  }, [redirecting]);
+
   const start = async () => {
+    if (busy || redirecting) return;
     if (hash === null) return; // хеш ещё считается
     setBusy(true);
     setError("");
@@ -246,17 +264,7 @@ export default function StepPayment({ onPaid, calc }) {
         }
         current = null;
       }
-      // Незавершённый платёж ЮKassa с теми же данными: снова открываем ту же
-      // платёжную страницу, а не создаём дубль заказа.
-      if (
-        current?.provider === "yookassa" &&
-        current.status === "waiting" &&
-        current.confirmationUrl
-      ) {
-        flushDraft();
-        window.location.href = current.confirmationUrl;
-        return;
-      }
+      // Для незавершённого платежа повторно используем его ссылку.
       if (!current || current.status === "canceled" || current.status === "paid") {
         const created = await createOrder(getAccount()?.id, {
           phone: draft.personal.phone,
@@ -275,7 +283,8 @@ export default function StepPayment({ onPaid, calc }) {
         // страницы — иначе возврат с оплаты не найдёт заказ. Передаём заказ
         // явно: диспатч мог ещё не отрендериться.
         flushDraft({ order: current });
-        window.location.href = current.confirmationUrl;
+        setRedirecting(true);
+        window.location.assign(current.confirmationUrl);
         return;
       }
       // Тестовый режим: имитируем успешную оплату. Переход к документам тут
@@ -285,6 +294,7 @@ export default function StepPayment({ onPaid, calc }) {
       if (paidMock?.status === "paid") sawPayment.current = true;
       dispatch({ type: "SET_ORDER", order: paidMock });
     } catch (e) {
+      setRedirecting(false);
       // Цель Метрики: платёж не создался. Без неё сбой ЮKassa или edge-функции
       // виден только пользователю — в отчётах он выглядит как «передумал».
       ymGoal("pay_error", { reason: String(e?.message || e).slice(0, 80) });
@@ -433,23 +443,33 @@ export default function StepPayment({ onPaid, calc }) {
           </div>
         )}
         <div className="wiz__pay-price">{fmtRub(selfService.price)}</div>
-        <button
-          type="button"
-          className="btn btn--primary btn--lg btn--block"
-          disabled={busy}
-          onClick={start}
-        >
-          {busy
-            ? "Создаём платёж…"
-            : waiting
-              ? "Продолжить оплату"
-              : "Оплатить"}
-        </button>
-        {waiting && (
+        {busy || redirecting ? (
+          <div
+            role="status"
+            style={{ minHeight: 54, display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" opacity=".2" strokeWidth="3" />
+              <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+                <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="1s" repeatCount="indefinite" />
+              </path>
+            </svg>
+            Загружаем страницу оплаты…
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="btn btn--primary btn--lg btn--block"
+            onClick={start}
+          >
+            {waiting ? "Открыть ЮKassa" : "Оплатить"}
+          </button>
+        )}
+        {waiting && !busy && !redirecting && (
           <p className="wiz__note">
-            Уже оплатили? Не закрывайте страницу: подтверждение придёт в течение
-            минуты, и документы откроются автоматически. Если страница оплаты
-            закрылась раньше времени — нажмите «Продолжить оплату».
+            Если вы уже оплатили, дождитесь подтверждения. Документы откроются
+            автоматически. Если касса не открылась, нажмите «Открыть ЮKassa».
+            Новый заказ не создастся.
           </p>
         )}
         {error && <div className="form__error">{error}</div>}
