@@ -462,13 +462,13 @@ export default function StepPayment({ onPaid, calc }) {
             className="btn btn--primary btn--lg btn--block"
             onClick={start}
           >
-            {waiting ? "Открыть ЮKassa" : "Оплатить"}
+            {waiting ? "Продолжить оплату" : "Оплатить"}
           </button>
         )}
         {waiting && !busy && !redirecting && (
           <p className="wiz__note">
             Если вы уже оплатили, дождитесь подтверждения. Документы откроются
-            автоматически. Если касса не открылась, нажмите «Открыть ЮKassa».
+            автоматически. Если касса не открылась, нажмите «Продолжить оплату».
             Новый заказ не создастся.
           </p>
         )}
